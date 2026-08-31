@@ -334,7 +334,7 @@ static UNA_AT_status_t _UNA_AT_send(UNA_node_address_t node_address) {
     // Send command.
     terminal_status = TERMINAL_set_destination_address(UNA_AT_TERMINAL_INSTANCE, node_address);
     TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
-    terminal_status = TERMINAL_send_tx_buffer(UNA_AT_TERMINAL_INSTANCE);
+    terminal_status = TERMINAL_tx_buffer_send(UNA_AT_TERMINAL_INSTANCE);
     TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
 errors:
     return status;
@@ -409,7 +409,7 @@ static AT_status_t _UNA_AT_read_register_callback(void) {
     }
     // Send reply.
     _UNA_AT_tx_buffer_add_register(reg_value);
-    AT_send_reply();
+    AT_reply_send();
 errors:
     return status;
 }
@@ -506,7 +506,7 @@ UNA_AT_status_t UNA_AT_send_command(UNA_command_parameters_t* command_params) {
     UNA_AT_status_t status = UNA_AT_SUCCESS;
     TERMINAL_status_t terminal_status = TERMINAL_SUCCESS;
     // Add command.
-    terminal_status = TERMINAL_flush_tx_buffer(UNA_AT_TERMINAL_INSTANCE);
+    terminal_status = TERMINAL_tx_buffer_flush(UNA_AT_TERMINAL_INSTANCE);
     TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
     terminal_status = TERMINAL_tx_buffer_add_string(UNA_AT_TERMINAL_INSTANCE, (command_params->command));
     TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
@@ -540,7 +540,7 @@ UNA_AT_status_t UNA_AT_write_register(UNA_access_parameters_t* write_params, uin
     (write_status->all) = 0;
     (write_status->type) = UNA_ACCESS_TYPE_WRITE;
     // Build write command.
-    terminal_status = TERMINAL_flush_tx_buffer(UNA_AT_TERMINAL_INSTANCE);
+    terminal_status = TERMINAL_tx_buffer_flush(UNA_AT_TERMINAL_INSTANCE);
     TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
     terminal_status = TERMINAL_tx_buffer_add_string(UNA_AT_TERMINAL_INSTANCE, UNA_AT_COMMAND_WRITE_REGISTER);
     TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
@@ -597,7 +597,7 @@ UNA_AT_status_t UNA_AT_read_register(UNA_access_parameters_t* read_params, uint3
     (read_status->all) = 0;
     (read_status->type) = UNA_ACCESS_TYPE_READ;
     // Build read command.
-    terminal_status = TERMINAL_flush_tx_buffer(UNA_AT_TERMINAL_INSTANCE);
+    terminal_status = TERMINAL_tx_buffer_flush(UNA_AT_TERMINAL_INSTANCE);
     TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
     terminal_status = TERMINAL_tx_buffer_add_string(UNA_AT_TERMINAL_INSTANCE, UNA_AT_COMMAND_READ_REGISTER);
     TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
@@ -741,8 +741,8 @@ void UNA_AT_reply_add_byte_array(uint8_t* data, uint32_t data_size_bytes, uint8_
 
 #if ((defined UNA_AT_MODE_SLAVE) && (defined UNA_AT_CUSTOM_COMMANDS))
 /*******************************************************************/
-void UNA_AT_send_reply(void) {
-    AT_send_reply();
+void UNA_AT_reply_send(void) {
+    AT_reply_send();
 }
 #endif
 

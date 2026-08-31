@@ -217,13 +217,13 @@ void UNA_AT_reply_add_byte_array(uint8_t* data, uint32_t data_size_bytes, uint8_
 
 #if ((defined UNA_AT_MODE_SLAVE) && (defined UNA_AT_CUSTOM_COMMANDS))
 /*!******************************************************************
- * \fn void UNA_AT_send_reply(void)
+ * \fn void UNA_AT_reply_send(void)
  * \brief Send the reply buffer.
  * \param[in]   none
  * \param[out]  none
  * \retval      none
  *******************************************************************/
-void UNA_AT_send_reply(void);
+void UNA_AT_reply_send(void);
 #endif
 
 /*******************************************************************/
