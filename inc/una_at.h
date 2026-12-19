@@ -67,7 +67,7 @@ typedef AT_SLAVE_status_t (*UNA_AT_read_register_cb_t)(uint8_t reg_addr, uint32_
  * \brief UNA AT configuration structure.
  *******************************************************************/
 typedef struct {
-#ifdef UNA_AT_MODE_MASTER
+#if (((defined UNA_AT_MODE_MASTER) && !(defined EMBEDDED_UTILS_AT_MASTER_BAUD_RATE)) || ((defined UNA_AT_MODE_SLAVE) && !(defined EMBEDDED_UTILS_AT_SLAVE_BAUD_RATE)))
     uint32_t baud_rate;
 #endif
 #ifdef UNA_AT_MODE_SLAVE

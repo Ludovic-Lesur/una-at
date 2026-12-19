@@ -33,7 +33,7 @@
 #define UNA_AT_COMMAND_END                          "\r"
 #define UNA_AT_COMMAND_SEPARATOR                    ","
 #define UNA_AT_BUFFER_SIZE_BYTES                    64
-#define UNA_AT_REPLY_TIMEOUT_MS                     120000
+#define UNA_AT_SEQUENCE_TIMEOUT_MS                  120000
 #if (EMBEDDED_UTILS_AT_MASTER_INSTANCES_NUMBER > 1)
 #define AT_MASTER_INSTANCE                          UNA_AT_MASTER_INSTANCE
 #endif
@@ -149,7 +149,7 @@ errors:
 
 #ifdef UNA_AT_MODE_MASTER
 /*******************************************************************/
-static UNA_AT_status_t _UNA_AT_send(UNA_node_address_t node_address, char_t* command, AT_MASTER_data_t* data,  UNA_access_status_t* access_status) {
+static UNA_AT_status_t _UNA_AT_send(UNA_access_parameters_t* access_params, char_t* command, AT_MASTER_data_t* data,  UNA_access_status_t* access_status) {
     // Local variables.
     UNA_AT_status_t status = UNA_AT_SUCCESS;
     AT_MASTER_status_t at_master_status = AT_MASTER_SUCCESS;
@@ -166,9 +166,10 @@ static UNA_AT_status_t _UNA_AT_send(UNA_node_address_t node_address, char_t* com
     command_buffer[command_size++] = STRING_CHAR_NULL;
     // Build command.
     at_master_command.syntax = (char_t*) command_buffer;
-    at_master_command.timeout_ms = UNA_AT_REPLY_TIMEOUT_MS;
+    at_master_command.reply_timeout_ms = ((access_params->reply_params).timeout_ms);
+    at_master_command.sequence_timeout_ms = UNA_AT_SEQUENCE_TIMEOUT_MS;
     // Send command through UART.
-    at_master_status = AT_MASTER_SET_DESTINATION_ADDRESS(node_address);
+    at_master_status = AT_MASTER_SET_DESTINATION_ADDRESS(access_params->node_addr);
     AT_MASTER_exit_error(UNA_AT_ERROR_BASE_AT_MASTER);
     at_master_status = AT_MASTER_SEND_COMMAND(&at_master_command, data, 1, &at_master_reply_status);
     AT_MASTER_exit_error(UNA_AT_ERROR_BASE_AT_MASTER);
@@ -298,14 +299,34 @@ UNA_AT_status_t UNA_AT_init(UNA_AT_configuration_t* configuration) {
 #ifndef EMBEDDED_UTILS_AT_MASTER_BAUD_RATE
     at_master_config.terminal_baud_rate = (configuration->baud_rate);
 #endif
+#ifdef AT_MASTER_DYNAMIC_COMMAND_ENDING
+    at_master_config.command_ending_cr_enable = 1;
+    at_master_config.command_ending_lf_enable = 0;
+#endif
+#ifdef AT_MASTER_DYNAMIC_REPLY_TRIGGER
+    at_master_config.reply_trigger_cr_enable = 1;
+    at_master_config.reply_trigger_lf_enable = 0;
+#endif
     // Init AT interface.
     at_master_status = AT_MASTER_INIT(&at_master_config);
     AT_MASTER_exit_error(UNA_AT_ERROR_BASE_AT_MASTER);
 #endif
 #ifdef UNA_AT_MODE_SLAVE
-    // Init AT receiver.
-    at_slave_config.process_callback = &_UNA_AT_at_process_callback;
+    // Configuration.
     at_slave_config.terminal_instance = UNA_AT_TERMINAL_INSTANCE;
+#ifndef EMBEDDED_UTILS_AT_SLAVE_BAUD_RATE
+    at_slave_config.terminal_baud_rate = (configuration->baud_rate);
+#endif
+#ifdef AT_SLAVE_DYNAMIC_COMMAND_TRIGGER
+    at_slave_config.command_trigger_cr_enable = 1;
+    at_slave_config.command_trigger_lf_enable = 0;
+#endif
+#ifdef AT_SLAVE_DYNAMIC_REPLY_ENDING
+    at_slave_config.reply_ending_cr_enable = 1;
+    at_slave_config.reply_ending_lf_enable = 0;
+#endif
+    at_slave_config.process_callback = &_UNA_AT_at_process_callback;
+    // Init AT interface.
     at_slave_status = AT_SLAVE_INIT(&at_slave_config, &(una_at_ctx.at_parser_ptr));
     AT_SLAVE_exit_error(UNA_AT_ERROR_BASE_AT_SLAVE);
     // Register commands.
@@ -355,8 +376,19 @@ errors:
 UNA_AT_status_t UNA_AT_send_command(UNA_command_parameters_t* command_params) {
     // Local variables.
     UNA_AT_status_t status = UNA_AT_SUCCESS;
+    UNA_access_parameters_t access_params;
+    // Check parameter.
+    if (command_params == NULL) {
+        status = UNA_AT_ERROR_NULL_PARAMETER;
+        goto errors;
+    }
+    // Build access parameters.
+    access_params.node_addr = (command_params->node_addr);
+    access_params.reg_addr = 0;
+    access_params.reply_params.type = UNA_REPLY_TYPE_NONE;
+    access_params.reply_params.timeout_ms = 0;
     // Send command.
-    status = _UNA_AT_send((command_params->node_addr), (command_params->command), NULL, NULL);
+    status = _UNA_AT_send(&access_params, (command_params->command), NULL, NULL);
     if (status != UNA_AT_SUCCESS) goto errors;
 errors:
     return status;
@@ -405,7 +437,7 @@ UNA_AT_status_t UNA_AT_write_register(UNA_access_parameters_t* write_params, uin
     for (retry_count = 0; retry_count < UNA_AT_NODE_ACCESS_RETRY_MAX; retry_count++) {
 #endif
         // Send command.
-        status = _UNA_AT_send((write_params->node_addr), command, &at_master_data, write_status);
+        status = _UNA_AT_send(write_params, command, (((write_params->reply_params).type == UNA_REPLY_TYPE_NONE) ? NULL : &at_master_data), write_status);
         if (status != UNA_AT_SUCCESS) goto errors;
 #if (UNA_AT_NODE_ACCESS_RETRY_MAX > 1)
         // Exit on first success.
@@ -455,7 +487,7 @@ UNA_AT_status_t UNA_AT_read_register(UNA_access_parameters_t* read_params, uint3
     for (retry_count = 0; retry_count < UNA_AT_NODE_ACCESS_RETRY_MAX; retry_count++) {
 #endif
         // Send command.
-        status = _UNA_AT_send((read_params->node_addr), command, &at_master_data, read_status);
+        status = _UNA_AT_send(read_params, command, (((read_params->reply_params).type == UNA_REPLY_TYPE_NONE) ? NULL : &at_master_data), read_status);
         if (status != UNA_AT_SUCCESS) goto errors;
 #if (UNA_AT_NODE_ACCESS_RETRY_MAX > 1)
         // Exit on first success.
@@ -598,6 +630,21 @@ void UNA_AT_reply_send(void) {
 
 #if (!(defined UNA_AT_MODE_MASTER) && !(defined UNA_AT_MODE_SLAVE))
 #error "una-at: None mode selected"
+#endif
+#if ((defined UNA_AT_MODE_MASTER) && (defined UNA_AT_MODE_SLAVE))
+#error "una-at: Only one mode must be selected"
+#endif
+#ifdef EMBEDDED_UTILS_AT_MASTER_COMMAND_ENDING_LF_ENABLE
+#error "una-at: Protocol requires CR as single command ending"
+#endif
+#ifdef EMBEDDED_UTILS_AT_MASTER_REPLY_TRIGGER_LF_ENABLE
+#error "una-at: Protocol requires CR as single reply trigger"
+#endif
+#ifdef EMBEDDED_UTILS_AT_SLAVE_COMMAND_TRIGGER_LF_ENABLE
+#error "una-at: Protocol requires CR as single command trigger"
+#endif
+#ifdef EMBEDDED_UTILS_AT_SLAVE_REPLY_ENDING_LF_ENABLE
+#error "una-at: Protocol requires CR as single reply ending"
 #endif
 
 #endif /* UNA_AT_DISABLE */
