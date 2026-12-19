@@ -155,17 +155,8 @@ static UNA_AT_status_t _UNA_AT_send(UNA_access_parameters_t* access_params, char
     AT_MASTER_status_t at_master_status = AT_MASTER_SUCCESS;
     AT_MASTER_command_t at_master_command;
     AT_MASTER_reply_status_t at_master_reply_status;
-    uint8_t command_buffer[UNA_AT_BUFFER_SIZE_BYTES] = { 0x00 };
-    uint8_t command_size = 0;
-    // Fill command buffer.
-    while (*command) {
-        command_buffer[command_size] = (uint8_t) (*(command++));
-        command_size++;
-    }
-    command_buffer[command_size++] = STRING_CHAR_CR;
-    command_buffer[command_size++] = STRING_CHAR_NULL;
     // Build command.
-    at_master_command.syntax = (char_t*) command_buffer;
+    at_master_command.syntax = command;
     at_master_command.reply_timeout_ms = ((access_params->reply_params).timeout_ms);
     at_master_command.sequence_timeout_ms = UNA_AT_SEQUENCE_TIMEOUT_MS;
     // Send command through UART.
