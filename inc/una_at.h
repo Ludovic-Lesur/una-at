@@ -11,9 +11,13 @@
 #ifndef UNA_AT_DISABLE_FLAGS_FILE
 #include "una_at_flags.h"
 #endif
-#include "at.h"
+#ifndef EMBEDDED_UTILS_DISABLE_FLAGS_FILE
+#include "embedded_utils_flags.h"
+#endif
+#include "at_master.h"
+#include "at_slave.h"
 #include "error.h"
-#include "terminal.h"
+#include "strings.h"
 #include "types.h"
 #include "una.h"
 
@@ -29,12 +33,11 @@ typedef enum {
     UNA_AT_ERROR_NULL_PARAMETER,
     UNA_AT_ERROR_REPLY_TYPE,
     // Low level drivers errors.
-    UNA_AT_ERROR_HW_FUNCTION_NOT_IMPLEMENTED,
-    UNA_AT_ERROR_BASE_DELAY = ERROR_BASE_STEP,
-    UNA_AT_ERROR_BASE_TERMINAL = (UNA_AT_ERROR_BASE_DELAY + UNA_AT_DELAY_ERROR_BASE_LAST),
-    UNA_AT_ERROR_BASE_AT = (UNA_AT_ERROR_BASE_TERMINAL + TERMINAL_ERROR_BASE_LAST),
+    UNA_AT_ERROR_BASE_AT_MASTER = ERROR_BASE_STEP,
+    UNA_AT_ERROR_BASE_AT_SLAVE = (UNA_AT_ERROR_BASE_AT_MASTER + AT_MASTER_ERROR_BASE_LAST),
+    UNA_AT_ERROR_BASE_STRING = (UNA_AT_ERROR_BASE_AT_SLAVE + AT_SLAVE_ERROR_BASE_LAST),
     // Last base value.
-    UNA_AT_ERROR_BASE_LAST = (UNA_AT_ERROR_BASE_AT + AT_ERROR_BASE_LAST)
+    UNA_AT_ERROR_BASE_LAST = (UNA_AT_ERROR_BASE_STRING + STRING_ERROR_BASE_LAST)
 } UNA_AT_status_t;
 
 #ifndef UNA_AT_DISABLE
@@ -50,13 +53,13 @@ typedef void (*UNA_AT_process_cb_t)(void);
  * \fn UNA_AT_write_register_cb_t
  * \brief Write register command callback.
  *******************************************************************/
-typedef AT_status_t (*UNA_AT_write_register_cb_t)(uint8_t reg_addr, uint32_t reg_value, uint32_t reg_mask);
+typedef AT_SLAVE_status_t (*UNA_AT_write_register_cb_t)(uint8_t reg_addr, uint32_t reg_value, uint32_t reg_mask);
 
 /*!******************************************************************
  * \fn UNA_AT_read_register_cb_t
  * \brief Read register command callback.
  *******************************************************************/
-typedef AT_status_t (*UNA_AT_read_register_cb_t)(uint8_t reg_addr, uint32_t* reg_value);
+typedef AT_SLAVE_status_t (*UNA_AT_read_register_cb_t)(uint8_t reg_addr, uint32_t* reg_value);
 #endif
 
 /*!******************************************************************
@@ -77,7 +80,7 @@ typedef struct {
 #endif
 } UNA_AT_configuration_t;
 
-/*** UNA functions ***/
+/*** UNA AT functions ***/
 
 /*!******************************************************************
  * \fn UNA_AT_status_t UNA_AT_init(UNA_AT_configuration_t* configuration)
@@ -158,24 +161,24 @@ UNA_AT_status_t UNA_AT_process(void);
 
 #if ((defined UNA_AT_MODE_SLAVE) && (defined UNA_AT_CUSTOM_COMMANDS))
 /*!******************************************************************
- * \fn UNA_AT_status_t UNA_AT_register_command(const AT_command_t* command)
+ * \fn UNA_AT_status_t UNA_AT_register_command(const AT_SLAVE_command_t* command)
  * \brief Register additional custom AT command.
  * \param[in]   command: Pointer to the command to register.
  * \param[out]  none
  * \retval      Function execution status.
  *******************************************************************/
-UNA_AT_status_t UNA_AT_register_command(const AT_command_t* command);
+UNA_AT_status_t UNA_AT_register_command(const AT_SLAVE_command_t* command);
 #endif
 
 #if ((defined UNA_AT_MODE_SLAVE) && (defined UNA_AT_CUSTOM_COMMANDS))
 /*!******************************************************************
- * \fn UNA_AT_status_t UNA_AT_unregister_command(const AT_command_t* command)
+ * \fn UNA_AT_status_t UNA_AT_unregister_command(const AT_SLAVE_command_t* command)
  * \brief Unregister additional custom AT command.
  * \param[in]   command: Pointer to the command to register.
  * \param[out]  none
  * \retval      Function execution status.
  *******************************************************************/
-UNA_AT_status_t UNA_AT_unregister_command(const AT_command_t* command);
+UNA_AT_status_t UNA_AT_unregister_command(const AT_SLAVE_command_t* command);
 #endif
 
 #if ((defined UNA_AT_MODE_SLAVE) && (defined UNA_AT_CUSTOM_COMMANDS))

@@ -40,15 +40,16 @@ Here is the versions compatibility table:
 |:---:|:---:|:---:|
 | `UNA_AT_DISABLE_FLAGS_FILE` | `defined` / `undefined` | Disable the `una_at_flags.h` header file inclusion when compilation flags are given in the project settings or by command line. |
 | `UNA_AT_DISABLE` | `defined` / `undefined` | Disable the UNA AT functions. |
-| `UNA_AT_DELAY_ERROR_BASE_LAST` | `<value>` | Last error base of the low level delay driver. |
 | `UNA_AT_TERMINAL_INSTANCE` | `<value>` | Instance of the terminal used to transmit and receive commands. |
 | `UNA_AT_MODE_MASTER` | `defined` / `undefined` | Enable master operating mode. |
-| `UNA_AT_MODE_SLAVE` | `defined` / `undefined` | Enable slave operating mode. |
+| `UNA_AT_MASTER_INSTANCE` | `<value>` | Instance of the AT master used to transmit commands (only if multiple). |
 | `UNA_AT_NODE_ACCESS_RETRY_MAX` | `<value>` | Number of slave node access retries in case of failure (master mode only). |
 | `UNA_AT_SCAN_REGISTER_ADDRESS` | `<value>` | Address of the common register containing the nodes address and board ID (master mode only). |
 | `UNA_AT_SCAN_REGISTER_MASK_NODE_ADDRESS` | `<value>` | Mask of the node address field of the scan register (master mode only). |
 | `UNA_AT_SCAN_REGISTER_MASK_BOARD_ID` | `<value>` | Mask of the board ID field of the scan register (master mode only). |
 | `UNA_AT_SCAN_REGISTER_TIMEOUT_MS` | `<value>` | Scan register access timeout in milliseconds (master mode only). |
+| `UNA_AT_MODE_SLAVE` | `defined` / `undefined` | Enable slave operating mode. |
+| `UNA_AT_SLAVE_INSTANCE` | `<value>` | Instance of the AT slave used to receive commands (only if multiple). |
 | `UNA_AT_CUSTOM_COMMANDS` | `defined` / `undefined` | Enable additional commands registering (slave mode only). |
 
 # Build
@@ -63,17 +64,19 @@ cmake -DCMAKE_TOOLCHAIN_FILE="<toolchain_file_path>" \
       -DTYPES_PATH="<types_file_path>" \
       -DUNA_LIB_PATH="<una-lib_path>" \
       -DEMBEDDED_UTILS_PATH="<embedded-utils_path>" \
+      -DEMBEDDED_UTILS_DELAY_ERROR_BASE_LAST=0 \
       -DEMBEDDED_UTILS_HW_INTERFACE_ERROR_BASE_LAST=0 \
+      -DEMBEDDED_UTILS_AT_MASTER_INSTANCES_NUMBER=1 \
+      -DEMBEDDED_UTILS_AT_SLAVE_INSTANCES_NUMBER=1 \
       -DEMBEDDED_UTILS_TERMINAL_INSTANCES_NUMBER=1 \
-      -DUNA_AT_DELAY_ERROR_BASE_LAST=0 \
       -DUNA_AT_TERMINAL_INSTANCE=0 \
       -DUNA_AT_MODE_MASTER=ON \
-      -DUNA_AT_MODE_SLAVE=OFF \
       -DUNA_AT_NODE_ACCESS_RETRY_MAX=3 \
       -DUNA_AT_SCAN_REGISTER_ADDRESS=0 \
       -DUNA_AT_SCAN_REGISTER_MASK_NODE_ADDRESS=0 \
       -DUNA_AT_SCAN_REGISTER_MASK_BOARD_ID=0 \
       -DUNA_AT_SCAN_REGISTER_TIMEOUT_MS=0 \
+      -DUNA_AT_MODE_SLAVE=OFF \
       -DUNA_AT_CUSTOM_COMMANDS=OFF \
       -G "Unix Makefiles" ..
 make all

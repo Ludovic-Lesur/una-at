@@ -10,90 +10,68 @@
 #ifndef UNA_AT_DISABLE_FLAGS_FILE
 #include "una_at_flags.h"
 #endif
-#ifdef UNA_AT_MODE_SLAVE
-#include "at.h"
+#ifndef EMBEDDED_UTILS_DISABLE_FLAGS_FILE
+#include "embedded_utils_flags.h"
 #endif
+#include "at_master.h"
+#include "at_slave.h"
 #include "error.h"
 #include "maths.h"
 #include "parser.h"
 #include "strings.h"
 #include "swreg.h"
-#ifdef UNA_AT_MODE_MASTER
-#include "terminal.h"
-#endif
 #include "types.h"
 #include "una.h"
-#include "una_at_hw.h"
 
 #ifndef UNA_AT_DISABLE
 
 /*** UNA AT local macros ***/
 
 #ifdef UNA_AT_MODE_MASTER
-#define UNA_AT_COMMAND_SEPARATOR        ","
+#define UNA_AT_COMMAND_WRITE_REGISTER               "AT$W="
+#define UNA_AT_COMMAND_READ_REGISTER                "AT$R="
+#define UNA_AT_COMMAND_END                          "\r"
+#define UNA_AT_COMMAND_SEPARATOR                    ","
+#define UNA_AT_BUFFER_SIZE_BYTES                    64
+#define UNA_AT_REPLY_TIMEOUT_MS                     120000
+#if (EMBEDDED_UTILS_AT_MASTER_INSTANCES_NUMBER > 1)
+#define AT_MASTER_INSTANCE                          UNA_AT_MASTER_INSTANCE
+#endif
 #endif
 #ifdef UNA_AT_MODE_SLAVE
-#define UNA_AT_COMMAND_SEPARATOR        STRING_CHAR_COMMA
+#define UNA_AT_COMMAND_SEPARATOR                    STRING_CHAR_COMMA
+#define UNA_AT_REPLY_DELAY_MS                       5
+#if (EMBEDDED_UTILS_AT_SLAVE_INSTANCES_NUMBER > 1)
+#define AT_SLAVE_INSTANCE                           UNA_AT_SLAVE_INSTANCE
 #endif
-
-#ifdef UNA_AT_MODE_MASTER
-#define UNA_AT_REPLY_PARSING_DELAY_MS   20
-#define UNA_AT_SEQUENCE_TIMEOUT_MS      120000
-
-#define UNA_AT_COMMAND_WRITE_REGISTER   "AT$W="
-#define UNA_AT_COMMAND_READ_REGISTER    "AT$R="
-#define UNA_AT_COMMAND_END              "\r"
-
-#define UNA_AT_REPLY_BUFFER_SIZE_BYTES  128
-#define UNA_AT_REPLY_BUFFER_DEPTH       4
-#define UNA_AT_REPLY_OK                 "OK"
-#define UNA_AT_REPLY_ERROR              "ERROR"
-#define UNA_AT_REPLY_END                STRING_CHAR_CR
-#endif
-#ifdef UNA_AT_MODE_SLAVE
-#define UNA_AT_REPLY_DELAY_MS           5
 #endif
 
 /*** UNA AT local structures ***/
 
-#ifdef UNA_AT_MODE_MASTER
-/*******************************************************************/
-typedef struct {
-    volatile char_t buffer[UNA_AT_REPLY_BUFFER_SIZE_BYTES];
-    volatile uint32_t size;
-    volatile uint8_t line_end_flag;
-    PARSER_context_t parser;
-} UNA_AT_reply_buffer_t;
-#endif
-
-/*******************************************************************/
-typedef struct {
-#ifdef UNA_AT_MODE_MASTER
-    UNA_AT_reply_buffer_t reply[UNA_AT_REPLY_BUFFER_DEPTH];
-    volatile uint8_t reply_write_idx;
-    volatile uint8_t reply_read_idx;
-#endif
 #ifdef UNA_AT_MODE_SLAVE
+/*******************************************************************/
+typedef struct {
     volatile uint8_t at_process_flag;
     PARSER_context_t* at_parser_ptr;
     UNA_AT_process_cb_t process_callback;
     UNA_AT_write_register_cb_t write_register_callback;
     UNA_AT_read_register_cb_t read_register_callback;
-#endif
 } UNA_AT_context_t;
+#endif
 
 /*** UNA_AT local functions declaration ***/
 
 #ifdef UNA_AT_MODE_SLAVE
 /*******************************************************************/
-static AT_status_t _UNA_AT_write_register_callback(void);
-static AT_status_t _UNA_AT_read_register_callback(void);
+static AT_SLAVE_status_t _UNA_AT_write_register_callback(AT_SLAVE_INSTANCE_SINGLE);
+static AT_SLAVE_status_t _UNA_AT_read_register_callback(AT_SLAVE_INSTANCE_SINGLE);
 #endif
 
 /*** AT local global variables ***/
 
 #ifdef UNA_AT_MODE_SLAVE
-static const AT_command_t UNA_AT_COMMANDS_LIST[] = {
+
+static const AT_SLAVE_command_t UNA_AT_COMMANDS_LIST[] = {
     {
         .syntax = "$W=",
         .parameters = "<addr[hex],data[hex]>",
@@ -107,37 +85,18 @@ static const AT_command_t UNA_AT_COMMANDS_LIST[] = {
         .callback = &_UNA_AT_read_register_callback
     }
 };
-#endif
+
 static UNA_AT_context_t una_at_ctx;
+
+#endif
 
 /*** AT local functions ***/
 
-#ifdef UNA_AT_MODE_MASTER
-/*******************************************************************/
-static void _UNA_AT_rx_irq_callback(uint8_t data) {
-    // Read current index.
-    uint32_t idx = una_at_ctx.reply[una_at_ctx.reply_write_idx].size;
-    // Check ending characters.
-    if (data == UNA_AT_REPLY_END) {
-        // Set flag on current buffer.
-        una_at_ctx.reply[una_at_ctx.reply_write_idx].buffer[idx] = STRING_CHAR_NULL;
-        una_at_ctx.reply[una_at_ctx.reply_write_idx].line_end_flag = 1;
-        // Switch buffer.
-        una_at_ctx.reply_write_idx = (uint8_t) ((una_at_ctx.reply_write_idx + 1) % UNA_AT_REPLY_BUFFER_DEPTH);
-    }
-    else {
-        // Store incoming byte.
-        una_at_ctx.reply[una_at_ctx.reply_write_idx].buffer[idx] = (char_t) data;
-        // Manage index.
-        idx = (uint32_t) ((idx + 1) % UNA_AT_REPLY_BUFFER_SIZE_BYTES);
-        una_at_ctx.reply[una_at_ctx.reply_write_idx].size = idx;
-    }
-}
-#endif
-
 #ifdef UNA_AT_MODE_SLAVE
 /*******************************************************************/
-static void _UNA_AT_at_process_callback(void) {
+static void _UNA_AT_at_process_callback(AT_SLAVE_INSTANCE_SINGLE) {
+    // Check instance.
+    AT_SLAVE_EXIT_INSTANCE(!= UNA_AT_SLAVE_INSTANCE);
     // Set local flag.
     una_at_ctx.at_process_flag = 1;
     // Ask for processing.
@@ -149,15 +108,15 @@ static void _UNA_AT_at_process_callback(void) {
 
 /*******************************************************************/
 #ifdef UNA_AT_MODE_MASTER
-static UNA_AT_status_t _UNA_AT_tx_buffer_add_register(uint32_t reg_value) {
+static UNA_AT_status_t _UNA_AT_append_register(char_t* command, uint32_t reg_value, uint32_t* command_size) {
 #endif
 #ifdef UNA_AT_MODE_SLAVE
-static void _UNA_AT_tx_buffer_add_register(uint32_t reg_value) {
+static void _UNA_AT_append_register(uint32_t reg_value) {
 #endif
     // Local variables.
 #ifdef UNA_AT_MODE_MASTER
     UNA_AT_status_t status = UNA_AT_SUCCESS;
-    TERMINAL_status_t terminal_status = TERMINAL_SUCCESS;
+    STRING_status_t string_status = STRING_SUCCESS;
 #endif
     uint8_t byte = 0;
     uint8_t idx = 0;
@@ -174,11 +133,11 @@ static void _UNA_AT_tx_buffer_add_register(uint32_t reg_value) {
         if ((first_non_zero_found != 0) || (idx == (UNA_REGISTER_SIZE_BYTES - 1))) {
             // Convert byte.
 #ifdef UNA_AT_MODE_MASTER
-            terminal_status = TERMINAL_tx_buffer_add_integer(UNA_AT_TERMINAL_INSTANCE, (int32_t) byte, STRING_FORMAT_HEXADECIMAL, 0);
-            TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
+            string_status = STRING_append_integer(command, UNA_AT_BUFFER_SIZE_BYTES, (int32_t) byte, STRING_FORMAT_HEXADECIMAL, 0, command_size);
+            STRING_exit_error(UNA_AT_ERROR_BASE_STRING);
 #endif
 #ifdef UNA_AT_MODE_SLAVE
-            AT_reply_add_integer((int32_t) byte, STRING_FORMAT_HEXADECIMAL, 0);
+            AT_SLAVE_REPLY_ADD_INTEGER((int32_t) byte, STRING_FORMAT_HEXADECIMAL, 0);
 #endif
         }
     }
@@ -190,152 +149,36 @@ errors:
 
 #ifdef UNA_AT_MODE_MASTER
 /*******************************************************************/
-static void _UNA_AT_flush_reply(uint8_t reply_index) {
-    // Local variables.
-    uint32_t idx = 0;
-    // Flush buffer.
-    for (idx = 0; idx < UNA_AT_REPLY_BUFFER_SIZE_BYTES; idx++) {
-        una_at_ctx.reply[reply_index].buffer[idx] = STRING_CHAR_NULL;
-    }
-    una_at_ctx.reply[reply_index].size = 0;
-    // Reset flag.
-    una_at_ctx.reply[reply_index].line_end_flag = 0;
-    // Reset parser.
-    una_at_ctx.reply[reply_index].parser.buffer = (char_t*) una_at_ctx.reply[reply_index].buffer;
-    una_at_ctx.reply[reply_index].parser.buffer_size = 0;
-    una_at_ctx.reply[reply_index].parser.separator_index = 0;
-    una_at_ctx.reply[reply_index].parser.start_index = 0;
-}
-#endif
-
-#ifdef UNA_AT_MODE_MASTER
-/*******************************************************************/
-static void _UNA_AT_flush_replies(void) {
-    // Local variables.
-    uint8_t idx = 0;
-    // Reset replies buffers.
-    for (idx = 0; idx < UNA_AT_REPLY_BUFFER_DEPTH; idx++) {
-        _UNA_AT_flush_reply(idx);
-    }
-    // Reset index and count.
-    una_at_ctx.reply_write_idx = 0;
-    una_at_ctx.reply_read_idx = 0;
-}
-#endif
-
-#ifdef UNA_AT_MODE_MASTER
-/*******************************************************************/
-static UNA_AT_status_t _UNA_AT_wait_reply(UNA_reply_parameters_t* reply_params, uint32_t* reg_value, UNA_access_status_t* reply_status) {
+static UNA_AT_status_t _UNA_AT_send(UNA_node_address_t node_address, char_t* command, AT_MASTER_data_t* data,  UNA_access_status_t* access_status) {
     // Local variables.
     UNA_AT_status_t status = UNA_AT_SUCCESS;
-    TERMINAL_status_t terminal_status = TERMINAL_SUCCESS;
-    PARSER_status_t parser_status = PARSER_SUCCESS;
-    uint32_t reply_time_ms = 0;
-    uint32_t sequence_time_ms = 0;
-    uint8_t reply_count = 0;
-    // Check parameters.
-    if ((reg_value == NULL) || (reply_status == NULL)) {
-        status = UNA_AT_ERROR_NULL_PARAMETER;
-        goto errors;
+    AT_MASTER_status_t at_master_status = AT_MASTER_SUCCESS;
+    AT_MASTER_command_t at_master_command;
+    AT_MASTER_reply_status_t at_master_reply_status;
+    uint8_t command_buffer[UNA_AT_BUFFER_SIZE_BYTES] = { 0x00 };
+    uint8_t command_size = 0;
+    // Fill command buffer.
+    while (*command) {
+        command_buffer[command_size] = (uint8_t) (*(command++));
+        command_size++;
     }
-    if ((reply_params->type) >= UNA_REPLY_TYPE_LAST) {
-        status = UNA_AT_ERROR_REPLY_TYPE;
-        goto errors;
+    command_buffer[command_size++] = STRING_CHAR_CR;
+    command_buffer[command_size++] = STRING_CHAR_NULL;
+    // Build command.
+    at_master_command.syntax = (char_t*) command_buffer;
+    at_master_command.timeout_ms = UNA_AT_REPLY_TIMEOUT_MS;
+    // Send command through UART.
+    at_master_status = AT_MASTER_SET_DESTINATION_ADDRESS(node_address);
+    AT_MASTER_exit_error(UNA_AT_ERROR_BASE_AT_MASTER);
+    at_master_status = AT_MASTER_SEND_COMMAND(&at_master_command, data, 1, &at_master_reply_status);
+    AT_MASTER_exit_error(UNA_AT_ERROR_BASE_AT_MASTER);
+    // Update status.
+    if (access_status != NULL) {
+        access_status->error_received = at_master_reply_status.error_received;
+        access_status->parser_error = at_master_reply_status.parser_error;
+        access_status->reply_timeout = at_master_reply_status.reply_timeout;
+        access_status->sequence_timeout = at_master_reply_status.sequence_timeout;
     }
-    // Reset status.
-    (reply_status->flags) = 0;
-    // Directly exit function with success status for none reply type.
-    if ((reply_params->type) == UNA_REPLY_TYPE_NONE) goto errors;
-    // Enable receiver.
-    terminal_status = TERMINAL_enable_rx(UNA_AT_TERMINAL_INSTANCE);
-    TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
-    // Main reception loop.
-    while (1) {
-        // Delay.
-        status = UNA_AT_HW_delay_milliseconds(UNA_AT_REPLY_PARSING_DELAY_MS);
-        if (status != UNA_AT_SUCCESS) goto errors;
-        // Update timers.
-        reply_time_ms += UNA_AT_REPLY_PARSING_DELAY_MS;
-        sequence_time_ms += UNA_AT_REPLY_PARSING_DELAY_MS;
-        // Check write index.
-        if (una_at_ctx.reply_write_idx != una_at_ctx.reply_read_idx) {
-            // Check line end flag.
-            if (una_at_ctx.reply[una_at_ctx.reply_read_idx].line_end_flag != 0) {
-                // Increment parsing count.
-                reply_count++;
-                // Reset time and flag.
-                reply_time_ms = 0;
-                una_at_ctx.reply[una_at_ctx.reply_read_idx].line_end_flag = 0;
-                // Update buffer length.
-                una_at_ctx.reply[una_at_ctx.reply_read_idx].parser.buffer_size = una_at_ctx.reply[una_at_ctx.reply_read_idx].size;
-                // Parse reply.
-                switch (reply_params->type) {
-                case UNA_REPLY_TYPE_OK:
-                    // Compare to reference string.
-                    parser_status = PARSER_compare(&una_at_ctx.reply[una_at_ctx.reply_read_idx].parser, PARSER_MODE_STRICT, UNA_AT_REPLY_OK);
-                    break;
-                case UNA_REPLY_TYPE_VALUE:
-                    // Parse register.
-                    parser_status = SWREG_parse_register(&una_at_ctx.reply[una_at_ctx.reply_read_idx].parser, STRING_CHAR_NULL, reg_value);
-                    break;
-                default:
-                    status = UNA_AT_ERROR_REPLY_TYPE;
-                    break;
-                }
-                // Check status.
-                if (parser_status == PARSER_SUCCESS) {
-                    // Update raw pointer, status and exit.
-                    (reply_status->flags) = 0;
-                    break;
-                }
-                // Check error.
-                parser_status = PARSER_compare(&una_at_ctx.reply[una_at_ctx.reply_read_idx].parser, PARSER_MODE_HEADER, UNA_AT_REPLY_ERROR);
-                if (parser_status == PARSER_SUCCESS) {
-                    // Update output data.
-                    (reply_status->error_received) = 1;
-                    break;
-                }
-            }
-            // Update read index.
-            _UNA_AT_flush_reply(una_at_ctx.reply_read_idx);
-            una_at_ctx.reply_read_idx = (uint8_t) ((una_at_ctx.reply_read_idx + 1) % UNA_AT_REPLY_BUFFER_DEPTH);
-        }
-        // Exit if timeout.
-        if (reply_time_ms > (reply_params->timeout_ms)) {
-            // Set status to timeout if none reply has been received, otherwise the parser error code is returned.
-            if (reply_count == 0) {
-                (reply_status->reply_timeout) = 1;
-            }
-            else {
-                (reply_status->parser_error) = 1;
-            }
-            break;
-        }
-        if (sequence_time_ms > UNA_AT_SEQUENCE_TIMEOUT_MS) {
-            // Set status to timeout in any case.
-            (reply_status->sequence_timeout) = 1;
-            break;
-        }
-    }
-errors:
-    TERMINAL_disable_rx(UNA_AT_TERMINAL_INSTANCE);
-    return status;
-}
-#endif
-
-#ifdef UNA_AT_MODE_MASTER
-/*******************************************************************/
-static UNA_AT_status_t _UNA_AT_send(UNA_node_address_t node_address) {
-    // Local variables.
-    UNA_AT_status_t status = UNA_AT_SUCCESS;
-    TERMINAL_status_t terminal_status = TERMINAL_SUCCESS;
-    // Reset replies.
-    _UNA_AT_flush_replies();
-    // Send command.
-    terminal_status = TERMINAL_set_destination_address(UNA_AT_TERMINAL_INSTANCE, node_address);
-    TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
-    terminal_status = TERMINAL_tx_buffer_send(UNA_AT_TERMINAL_INSTANCE);
-    TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
 errors:
     return status;
 }
@@ -343,29 +186,32 @@ errors:
 
 #ifdef UNA_AT_MODE_SLAVE
 /*******************************************************************/
-static AT_status_t _UNA_AT_write_register_callback(void) {
+static AT_SLAVE_status_t _UNA_AT_write_register_callback(AT_SLAVE_INSTANCE_SINGLE) {
     // Local variables.
-    AT_status_t status = AT_SUCCESS;
+    AT_SLAVE_status_t status = AT_SLAVE_SUCCESS;
     PARSER_status_t parser_status = PARSER_SUCCESS;
     uint32_t reg_addr = 0;
     uint32_t reg_value = 0;
     uint32_t reg_mask = 0;
+    // Check instance.
+    AT_SLAVE_CHECK_INSTANCE(!= UNA_AT_SLAVE_INSTANCE);
     // Delay to ensure that the master node has switched to RX.
-    UNA_AT_HW_delay_milliseconds(UNA_AT_REPLY_DELAY_MS);
+    status = AT_SLAVE_DELAY_MILLISECONDS(UNA_AT_REPLY_DELAY_MS);
+    if (status != AT_SLAVE_SUCCESS) goto errors;
     // Read address parameter.
     parser_status = SWREG_parse_register(una_at_ctx.at_parser_ptr, UNA_AT_COMMAND_SEPARATOR, &reg_addr);
-    PARSER_exit_error(AT_ERROR_BASE_PARSER);
+    PARSER_exit_error(AT_SLAVE_ERROR_BASE_PARSER);
     // First try with 3 parameters.
     parser_status = SWREG_parse_register(una_at_ctx.at_parser_ptr, UNA_AT_COMMAND_SEPARATOR, &reg_value);
     if (parser_status == PARSER_SUCCESS) {
         // Try parsing register mask parameter.
         parser_status = SWREG_parse_register(una_at_ctx.at_parser_ptr, STRING_CHAR_NULL, &reg_mask);
-        PARSER_exit_error(AT_ERROR_BASE_PARSER);
+        PARSER_exit_error(AT_SLAVE_ERROR_BASE_PARSER);
     }
     else {
         // Try with only 2 parameters.
         parser_status = SWREG_parse_register(una_at_ctx.at_parser_ptr, STRING_CHAR_NULL, &reg_value);
-        PARSER_exit_error(AT_ERROR_BASE_PARSER);
+        PARSER_exit_error(AT_SLAVE_ERROR_BASE_PARSER);
         // Perform full write operation since mask is not given.
         reg_mask = UNA_REGISTER_MASK_ALL;
     }
@@ -373,10 +219,10 @@ static AT_status_t _UNA_AT_write_register_callback(void) {
     if (una_at_ctx.write_register_callback != NULL) {
         // Execute write callback.
         status = una_at_ctx.write_register_callback((uint8_t) reg_addr, reg_value, reg_mask);
-        if (status != AT_SUCCESS) goto errors;
+        if (status != AT_SLAVE_SUCCESS) goto errors;
     }
     else {
-        status = AT_ERROR_COMMAND_EXECUTION;
+        status = AT_SLAVE_ERROR_COMMAND_EXECUTION;
         goto errors;
     }
 errors:
@@ -386,47 +232,51 @@ errors:
 
 #ifdef UNA_AT_MODE_SLAVE
 /*******************************************************************/
-static AT_status_t _UNA_AT_read_register_callback(void) {
+static AT_SLAVE_status_t _UNA_AT_read_register_callback(AT_SLAVE_INSTANCE_SINGLE) {
     // Local variables.
-    AT_status_t status = AT_SUCCESS;
+    AT_SLAVE_status_t status = AT_SLAVE_SUCCESS;
     PARSER_status_t parser_status = PARSER_SUCCESS;
     uint32_t reg_addr = 0;
     uint32_t reg_value = 0;
+    // Check instance.
+    AT_SLAVE_CHECK_INSTANCE(!= UNA_AT_SLAVE_INSTANCE);
     // Delay to ensure that the master node has switched to RX.
-    UNA_AT_HW_delay_milliseconds(UNA_AT_REPLY_DELAY_MS);
+    status = AT_SLAVE_DELAY_MILLISECONDS(UNA_AT_REPLY_DELAY_MS);
+    if (status != AT_SLAVE_SUCCESS) goto errors;
     // Read address parameter.
     parser_status = SWREG_parse_register(una_at_ctx.at_parser_ptr, STRING_CHAR_NULL, &reg_addr);
-    PARSER_exit_error(AT_ERROR_BASE_PARSER);
+    PARSER_exit_error(AT_SLAVE_ERROR_BASE_PARSER);
     // Read register.
     if (una_at_ctx.read_register_callback != NULL) {
         // Execute read callback.
         status = una_at_ctx.read_register_callback((uint8_t) reg_addr, &reg_value);
-        if (status != AT_SUCCESS) goto errors;
+        if (status != AT_SLAVE_SUCCESS) goto errors;
     }
     else {
-        status = AT_ERROR_COMMAND_EXECUTION;
+        status = AT_SLAVE_ERROR_COMMAND_EXECUTION;
         goto errors;
     }
     // Send reply.
-    _UNA_AT_tx_buffer_add_register(reg_value);
-    AT_reply_send();
+    _UNA_AT_append_register(reg_value);
+    AT_SLAVE_REPLY_SEND();
 errors:
     return status;
 }
 #endif
 
-/*** AT functions ***/
+/*** UNA AT functions ***/
 
 /*******************************************************************/
 UNA_AT_status_t UNA_AT_init(UNA_AT_configuration_t* configuration) {
     // Local variables.
     UNA_AT_status_t status = UNA_AT_SUCCESS;
 #ifdef UNA_AT_MODE_MASTER
-    TERMINAL_status_t terminal_status = TERMINAL_SUCCESS;
+    AT_MASTER_status_t at_master_status = AT_MASTER_SUCCESS;
+    AT_MASTER_configuration_t at_master_config;
 #endif
 #ifdef UNA_AT_MODE_SLAVE
-    AT_status_t at_status = AT_SUCCESS;
-    AT_configuration_t at_config;
+    AT_SLAVE_status_t at_slave_status = AT_SLAVE_SUCCESS;
+    AT_SLAVE_configuration_t at_slave_config;
     uint8_t idx = 0;
 #endif
     // Check parameter.
@@ -434,11 +284,8 @@ UNA_AT_status_t UNA_AT_init(UNA_AT_configuration_t* configuration) {
         status = UNA_AT_ERROR_NULL_PARAMETER;
         goto errors;
     }
-    // Init context.
-#ifdef UNA_AT_MODE_MASTER
-    _UNA_AT_flush_replies();
-#endif
 #ifdef UNA_AT_MODE_SLAVE
+    // Init context.
     una_at_ctx.at_process_flag = 0;
     una_at_ctx.process_callback = (configuration->process_callback);
     una_at_ctx.write_register_callback = (configuration->write_register_callback);
@@ -446,20 +293,25 @@ UNA_AT_status_t UNA_AT_init(UNA_AT_configuration_t* configuration) {
 #endif
     // Init low level interface.
 #ifdef UNA_AT_MODE_MASTER
-    // Init bus terminal.
-    terminal_status = TERMINAL_open(UNA_AT_TERMINAL_INSTANCE, (configuration->baud_rate), &_UNA_AT_rx_irq_callback);
-    TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
+    // Configuration.
+    at_master_config.terminal_instance = UNA_AT_TERMINAL_INSTANCE;
+#ifndef EMBEDDED_UTILS_AT_MASTER_BAUD_RATE
+    at_master_config.terminal_baud_rate = (configuration->baud_rate);
+#endif
+    // Init AT interface.
+    at_master_status = AT_MASTER_INIT(&at_master_config);
+    AT_MASTER_exit_error(UNA_AT_ERROR_BASE_AT_MASTER);
 #endif
 #ifdef UNA_AT_MODE_SLAVE
     // Init AT receiver.
-    at_config.process_callback = &_UNA_AT_at_process_callback;
-    at_config.terminal_instance = UNA_AT_TERMINAL_INSTANCE;
-    at_status = AT_init(&at_config, &(una_at_ctx.at_parser_ptr));
-    AT_exit_error(UNA_AT_ERROR_BASE_AT);
+    at_slave_config.process_callback = &_UNA_AT_at_process_callback;
+    at_slave_config.terminal_instance = UNA_AT_TERMINAL_INSTANCE;
+    at_slave_status = AT_SLAVE_INIT(&at_slave_config, &(una_at_ctx.at_parser_ptr));
+    AT_SLAVE_exit_error(UNA_AT_ERROR_BASE_AT_SLAVE);
     // Register commands.
-    for (idx = 0; idx < (sizeof(UNA_AT_COMMANDS_LIST) / sizeof(AT_command_t)); idx++) {
-        at_status = AT_register_command(&(UNA_AT_COMMANDS_LIST[idx]));
-        AT_exit_error(UNA_AT_ERROR_BASE_AT);
+    for (idx = 0; idx < (sizeof(UNA_AT_COMMANDS_LIST) / sizeof(AT_SLAVE_command_t)); idx++) {
+        at_slave_status = AT_SLAVE_REGISTER_COMMAND(&(UNA_AT_COMMANDS_LIST[idx]));
+        AT_SLAVE_exit_error(UNA_AT_ERROR_BASE_AT_SLAVE);
     }
 #ifdef UNA_AT_CUSTOM_COMMANDS
     *(configuration->parser_context_ptr) = una_at_ctx.at_parser_ptr;
@@ -474,26 +326,25 @@ UNA_AT_status_t UNA_AT_de_init(void) {
     // Local variables.
     UNA_AT_status_t status = UNA_AT_SUCCESS;
 #ifdef UNA_AT_MODE_MASTER
-    TERMINAL_status_t terminal_status = TERMINAL_SUCCESS;
+    AT_MASTER_status_t at_master_status = AT_MASTER_SUCCESS;
 #endif
 #ifdef UNA_AT_MODE_SLAVE
-    AT_status_t at_status = AT_SUCCESS;
+    AT_SLAVE_status_t at_slave_status = AT_SLAVE_SUCCESS;
     uint8_t idx = 0;
 #endif
-    // Release low level interface.
 #ifdef UNA_AT_MODE_MASTER
-    // Release bus terminal.
-    terminal_status = TERMINAL_close(UNA_AT_TERMINAL_INSTANCE);
-    TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
+    // Release AT interface.
+    at_master_status = AT_MASTER_DE_INIT();
+    AT_MASTER_exit_error(UNA_AT_ERROR_BASE_AT_MASTER);
 #endif
 #ifdef UNA_AT_MODE_SLAVE
     // Unregister commands.
-    for (idx = 0; idx < (sizeof(UNA_AT_COMMANDS_LIST) / sizeof(AT_command_t)); idx++) {
-        AT_unregister_command(&(UNA_AT_COMMANDS_LIST[idx]));
+    for (idx = 0; idx < (sizeof(UNA_AT_COMMANDS_LIST) / sizeof(AT_SLAVE_command_t)); idx++) {
+        AT_SLAVE_UNREGISTER_COMMAND(&(UNA_AT_COMMANDS_LIST[idx]));
     }
     // Init AT receiver.
-    at_status = AT_de_init();
-    AT_exit_error(UNA_AT_ERROR_BASE_AT);
+    at_slave_status = AT_SLAVE_DE_INIT();
+    AT_SLAVE_exit_error(UNA_AT_ERROR_BASE_AT_SLAVE);
 #endif
 errors:
     return status;
@@ -504,17 +355,8 @@ errors:
 UNA_AT_status_t UNA_AT_send_command(UNA_command_parameters_t* command_params) {
     // Local variables.
     UNA_AT_status_t status = UNA_AT_SUCCESS;
-    TERMINAL_status_t terminal_status = TERMINAL_SUCCESS;
-    // Add command.
-    terminal_status = TERMINAL_tx_buffer_flush(UNA_AT_TERMINAL_INSTANCE);
-    TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
-    terminal_status = TERMINAL_tx_buffer_add_string(UNA_AT_TERMINAL_INSTANCE, (command_params->command));
-    TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
-    // Add ending marker.
-    terminal_status = TERMINAL_tx_buffer_add_string(UNA_AT_TERMINAL_INSTANCE, UNA_AT_COMMAND_END);
-    TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
     // Send command.
-    status = _UNA_AT_send(command_params->node_addr);
+    status = _UNA_AT_send((command_params->node_addr), (command_params->command), NULL, NULL);
     if (status != UNA_AT_SUCCESS) goto errors;
 errors:
     return status;
@@ -526,8 +368,10 @@ errors:
 UNA_AT_status_t UNA_AT_write_register(UNA_access_parameters_t* write_params, uint32_t reg_value, uint32_t reg_mask, UNA_access_status_t* write_status) {
     // Local variables.
     UNA_AT_status_t status = UNA_AT_SUCCESS;
-    TERMINAL_status_t terminal_status = TERMINAL_SUCCESS;
-    uint32_t unused_reg_value = 0;
+    STRING_status_t string_status = STRING_SUCCESS;
+    char_t command[UNA_AT_BUFFER_SIZE_BYTES] = { 0x00 };
+    uint32_t command_size = 0;
+    AT_MASTER_data_t at_master_data;
 #if (UNA_AT_NODE_ACCESS_RETRY_MAX > 1)
     uint32_t retry_count = 0;
 #endif
@@ -539,35 +383,29 @@ UNA_AT_status_t UNA_AT_write_register(UNA_access_parameters_t* write_params, uin
     // Reset access status.
     (write_status->all) = 0;
     (write_status->type) = UNA_ACCESS_TYPE_WRITE;
-    // Build write command.
-    terminal_status = TERMINAL_tx_buffer_flush(UNA_AT_TERMINAL_INSTANCE);
-    TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
-    terminal_status = TERMINAL_tx_buffer_add_string(UNA_AT_TERMINAL_INSTANCE, UNA_AT_COMMAND_WRITE_REGISTER);
-    TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
-    terminal_status = TERMINAL_tx_buffer_add_integer(UNA_AT_TERMINAL_INSTANCE, (int32_t) (write_params->reg_addr), STRING_FORMAT_HEXADECIMAL, 0);
-    TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
-    terminal_status = TERMINAL_tx_buffer_add_string(UNA_AT_TERMINAL_INSTANCE, UNA_AT_COMMAND_SEPARATOR);
-    TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
-    status = _UNA_AT_tx_buffer_add_register(reg_value);
+    // Build AT command.
+    string_status = STRING_append_string(command, UNA_AT_BUFFER_SIZE_BYTES, UNA_AT_COMMAND_WRITE_REGISTER, &command_size);
+    STRING_exit_error(UNA_AT_ERROR_BASE_STRING);
+    string_status = STRING_append_integer(command, UNA_AT_BUFFER_SIZE_BYTES, (int32_t) (write_params->reg_addr), STRING_FORMAT_HEXADECIMAL, 0, &command_size);
+    STRING_exit_error(UNA_AT_ERROR_BASE_STRING);
+    string_status = STRING_append_string(command, UNA_AT_BUFFER_SIZE_BYTES, UNA_AT_COMMAND_SEPARATOR, &command_size);
+    STRING_exit_error(UNA_AT_ERROR_BASE_STRING);
+    status = _UNA_AT_append_register(command, reg_value, &command_size);
     if (status != UNA_AT_SUCCESS) goto errors;
     // Add mask if needed.
     if (reg_mask != UNA_REGISTER_MASK_ALL) {
-        terminal_status = TERMINAL_tx_buffer_add_string(UNA_AT_TERMINAL_INSTANCE, UNA_AT_COMMAND_SEPARATOR);
-        TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
-        status = _UNA_AT_tx_buffer_add_register(reg_mask);
+        string_status = STRING_append_string(command, UNA_AT_BUFFER_SIZE_BYTES, UNA_AT_COMMAND_SEPARATOR, &command_size);
+        STRING_exit_error(UNA_AT_ERROR_BASE_STRING);
+        status = _UNA_AT_append_register(command, reg_mask, &command_size);
         if (status != UNA_AT_SUCCESS) goto errors;
     }
-    // Add ending marker.
-    terminal_status = TERMINAL_tx_buffer_add_string(UNA_AT_TERMINAL_INSTANCE, UNA_AT_COMMAND_END);
-    TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
+    // Build expected data.
+    at_master_data.type = AT_MASTER_DATA_TYPE_OK;
 #if (UNA_AT_NODE_ACCESS_RETRY_MAX > 1)
     for (retry_count = 0; retry_count < UNA_AT_NODE_ACCESS_RETRY_MAX; retry_count++) {
 #endif
         // Send command.
-        status = _UNA_AT_send(write_params->node_addr);
-        if (status != UNA_AT_SUCCESS) goto errors;
-        // Wait reply.
-        status = _UNA_AT_wait_reply(&(write_params->reply_params), &unused_reg_value, write_status);
+        status = _UNA_AT_send((write_params->node_addr), command, &at_master_data, write_status);
         if (status != UNA_AT_SUCCESS) goto errors;
 #if (UNA_AT_NODE_ACCESS_RETRY_MAX > 1)
         // Exit on first success.
@@ -584,7 +422,13 @@ errors:
 UNA_AT_status_t UNA_AT_read_register(UNA_access_parameters_t* read_params, uint32_t* reg_value, UNA_access_status_t* read_status) {
     // Local variables.
     UNA_AT_status_t status = UNA_AT_SUCCESS;
-    TERMINAL_status_t terminal_status = TERMINAL_SUCCESS;
+    STRING_status_t string_status = STRING_SUCCESS;
+    char_t command[UNA_AT_BUFFER_SIZE_BYTES] = { 0x00 };
+    uint32_t command_size = 0;
+    AT_MASTER_data_t at_master_data;
+    uint8_t reg_bytes[SWREG_REGISTER_SIZE_BYTES];
+    uint32_t reg_size_bytes = 0;
+    uint8_t idx = 0;
 #if (UNA_AT_NODE_ACCESS_RETRY_MAX > 1)
     uint32_t retry_count = 0;
 #endif
@@ -596,30 +440,34 @@ UNA_AT_status_t UNA_AT_read_register(UNA_access_parameters_t* read_params, uint3
     // Reset access status.
     (read_status->all) = 0;
     (read_status->type) = UNA_ACCESS_TYPE_READ;
-    // Build read command.
-    terminal_status = TERMINAL_tx_buffer_flush(UNA_AT_TERMINAL_INSTANCE);
-    TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
-    terminal_status = TERMINAL_tx_buffer_add_string(UNA_AT_TERMINAL_INSTANCE, UNA_AT_COMMAND_READ_REGISTER);
-    TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
-    terminal_status = TERMINAL_tx_buffer_add_integer(UNA_AT_TERMINAL_INSTANCE, (uint32_t) (read_params->reg_addr), STRING_FORMAT_HEXADECIMAL, 0);
-    TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
-    // Add ending marker.
-    terminal_status = TERMINAL_tx_buffer_add_string(UNA_AT_TERMINAL_INSTANCE, UNA_AT_COMMAND_END);
-    TERMINAL_exit_error(UNA_AT_ERROR_BASE_TERMINAL);
+    // Build AT command.
+    string_status = STRING_append_string(command, UNA_AT_BUFFER_SIZE_BYTES, UNA_AT_COMMAND_READ_REGISTER, &command_size);
+    STRING_exit_error(UNA_AT_ERROR_BASE_STRING);
+    string_status = STRING_append_integer(command, UNA_AT_BUFFER_SIZE_BYTES, (int32_t) (read_params->reg_addr), STRING_FORMAT_HEXADECIMAL, 0, &command_size);
+    STRING_exit_error(UNA_AT_ERROR_BASE_STRING);
+    // Build expected data.
+    at_master_data.type = AT_MASTER_DATA_TYPE_BYTE_ARRAY;
+    at_master_data.maximum_size = SWREG_REGISTER_SIZE_BYTES;
+    at_master_data.exact_size = 0;
+    at_master_data.byte_array = (uint8_t*) reg_bytes;
+    at_master_data.extracted_size = &reg_size_bytes;
 #if (UNA_AT_NODE_ACCESS_RETRY_MAX > 1)
     for (retry_count = 0; retry_count < UNA_AT_NODE_ACCESS_RETRY_MAX; retry_count++) {
 #endif
         // Send command.
-        status = _UNA_AT_send(read_params->node_addr);
-        if (status != UNA_AT_SUCCESS) goto errors;
-        // Wait reply.
-        status = _UNA_AT_wait_reply(&(read_params->reply_params), reg_value, read_status);
+        status = _UNA_AT_send((read_params->node_addr), command, &at_master_data, read_status);
         if (status != UNA_AT_SUCCESS) goto errors;
 #if (UNA_AT_NODE_ACCESS_RETRY_MAX > 1)
         // Exit on first success.
         if (read_status->flags == 0) break;
     }
 #endif
+    // Convert byte array to 32 bits value.
+    (*reg_value) = 0;
+    for (idx = 0; idx < reg_size_bytes; idx++) {
+        (*reg_value) |= (reg_bytes[idx] << ((reg_size_bytes - 1 - idx) << 3));
+    }
+
 errors:
     return status;
 }
@@ -676,14 +524,14 @@ errors:
 UNA_AT_status_t UNA_AT_process(void) {
     // Local variables.
     UNA_AT_status_t status = UNA_AT_SUCCESS;
-    AT_status_t at_status = AT_SUCCESS;
+    AT_SLAVE_status_t at_slave_status = AT_SLAVE_SUCCESS;
     // Check AT flag.
     if (una_at_ctx.at_process_flag != 0) {
         // Clear flag.
         una_at_ctx.at_process_flag = 0;
         // Process AT parser.
-        at_status = AT_process();
-        AT_exit_error(UNA_AT_ERROR_BASE_AT);
+        at_slave_status = AT_SLAVE_PROCESS();
+        AT_SLAVE_exit_error(UNA_AT_ERROR_BASE_AT_SLAVE);
     }
 errors:
     return status;
@@ -692,13 +540,13 @@ errors:
 
 #if ((defined UNA_AT_MODE_SLAVE) && (defined UNA_AT_CUSTOM_COMMANDS))
 /*******************************************************************/
-UNA_AT_status_t UNA_AT_register_command(const AT_command_t* command) {
+UNA_AT_status_t UNA_AT_register_command(const AT_SLAVE_command_t* command) {
     // Local variables.
     UNA_AT_status_t status = UNA_AT_SUCCESS;
-    AT_status_t at_status = AT_SUCCESS;
+    AT_SLAVE_status_t at_slave_status = AT_SLAVE_SUCCESS;
     // Register command.
-    at_status = AT_register_command(command);
-    AT_exit_error(UNA_AT_ERROR_BASE_AT);
+    at_slave_status = AT_SLAVE_REGISTER_COMMAND(command);
+    AT_SLAVE_exit_error(UNA_AT_ERROR_BASE_AT_SLAVE);
 errors:
     return status;
 }
@@ -706,13 +554,13 @@ errors:
 
 #if ((defined UNA_AT_MODE_SLAVE) && (defined UNA_AT_CUSTOM_COMMANDS))
 /*******************************************************************/
-UNA_AT_status_t UNA_AT_unregister_command(const AT_command_t* command) {
+UNA_AT_status_t UNA_AT_unregister_command(const AT_SLAVE_command_t* command) {
     // Local variables.
     UNA_AT_status_t status = UNA_AT_SUCCESS;
-    AT_status_t at_status = AT_SUCCESS;
+    AT_SLAVE_status_t at_slave_status = AT_SLAVE_SUCCESS;
     // Unregister command.
-    at_status = AT_unregister_command(command);
-    AT_exit_error(UNA_AT_ERROR_BASE_AT);
+    at_slave_status = AT_SLAVE_UNREGISTER_COMMAND(command);
+    AT_SLAVE_exit_error(UNA_AT_ERROR_BASE_AT_SLAVE);
 errors:
     return status;
 }
@@ -721,28 +569,28 @@ errors:
 #if ((defined UNA_AT_MODE_SLAVE) && (defined UNA_AT_CUSTOM_COMMANDS))
 /*******************************************************************/
 void UNA_AT_reply_add_string(char_t* str) {
-    AT_reply_add_string(str);
+    AT_SLAVE_REPLY_ADD_STRING(str);
 }
 #endif
 
 #if ((defined UNA_AT_MODE_SLAVE) && (defined UNA_AT_CUSTOM_COMMANDS))
 /*******************************************************************/
 void UNA_AT_reply_add_integer(int32_t value, STRING_format_t format, uint8_t print_prefix) {
-    AT_reply_add_integer(value, format, print_prefix);
+    AT_SLAVE_REPLY_ADD_INTEGER(value, format, print_prefix);
 }
 #endif
 
 #if ((defined UNA_AT_MODE_SLAVE) && (defined UNA_AT_CUSTOM_COMMANDS))
 /*******************************************************************/
 void UNA_AT_reply_add_byte_array(uint8_t* data, uint32_t data_size_bytes, uint8_t print_prefix) {
-    AT_reply_add_byte_array(data, data_size_bytes, print_prefix);
+    AT_SLAVE_REPLY_BYTE_ARRAY(data, data_size_bytes, print_prefix);
 }
 #endif
 
 #if ((defined UNA_AT_MODE_SLAVE) && (defined UNA_AT_CUSTOM_COMMANDS))
 /*******************************************************************/
 void UNA_AT_reply_send(void) {
-    AT_reply_send();
+    AT_SLAVE_REPLY_SEND();
 }
 #endif
 

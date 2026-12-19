@@ -10,15 +10,15 @@
 
 /*** UNA AT compilation flags ***/
 
-#cmakedefine UNA_AT_DELAY_ERROR_BASE_LAST               @UNA_AT_DELAY_ERROR_BASE_LAST@
-
 #cmakedefine UNA_AT_TERMINAL_INSTANCE                   @UNA_AT_TERMINAL_INSTANCE@
 
 #cmakedefine UNA_AT_MODE_MASTER
-#cmakedefine UNA_AT_MODE_SLAVE
 
 #ifdef UNA_AT_MODE_MASTER
 
+#if (EMBEDDED_UTILS_AT_MASTER_INSTANCES_NUMBER > 1)
+#cmakedefine UNA_AT_MASTER_INSTANCE                     @UNA_AT_MASTER_INSTANCE@
+#endif
 #cmakedefine UNA_AT_NODE_ACCESS_RETRY_MAX               @UNA_AT_NODE_ACCESS_RETRY_MAX@
 #cmakedefine UNA_AT_SCAN_REGISTER_ADDRESS               @UNA_AT_SCAN_REGISTER_ADDRESS@
 #cmakedefine UNA_AT_SCAN_REGISTER_MASK_NODE_ADDRESS     @UNA_AT_SCAN_REGISTER_MASK_NODE_ADDRESS@
@@ -27,8 +27,13 @@
 
 #endif /* UNA_AT_MODE_MASTER */
 
+#cmakedefine UNA_AT_MODE_SLAVE
+
 #ifdef UNA_AT_MODE_SLAVE
 
+#if (EMBEDDED_UTILS_AT_SLAVE_INSTANCES_NUMBER > 1)
+#cmakedefine UNA_AT_SLAVE_INSTANCE                      @UNA_AT_SLAVE_INSTANCE@
+#endif
 #cmakedefine UNA_AT_CUSTOM_COMMANDS
 
 #endif /* UNA_AT_MODE_SLAVE */
