@@ -14,7 +14,8 @@ Here is the versions compatibility table:
 
 | **una-at** | **una-lib** | **embedded-utils** |
 |:---:|:---:|:---:|
-| [sw6.0](https://github.com/Ludovic-Lesur/una-at/releases/tag/sw6.0) | >= [sw2.2](https://github.com/Ludovic-Lesur/una-lib/releases/tag/sw2.2) | >= [sw8.0](https://github.com/Ludovic-Lesur/embedded-utils/releases/tag/sw8.0) |
+| [sw7.0](https://github.com/Ludovic-Lesur/una-at/releases/tag/sw7.0) | >= [sw2.2](https://github.com/Ludovic-Lesur/una-lib/releases/tag/sw2.2) | >= [sw10.0](https://github.com/Ludovic-Lesur/embedded-utils/releases/tag/sw10.0) |
+| [sw6.0](https://github.com/Ludovic-Lesur/una-at/releases/tag/sw6.0) | >= [sw2.2](https://github.com/Ludovic-Lesur/una-lib/releases/tag/sw2.2) | [sw8.0](https://github.com/Ludovic-Lesur/embedded-utils/releases/tag/sw8.0) to [sw9.3](https://github.com/Ludovic-Lesur/embedded-utils/releases/tag/sw9.3) |
 | [sw5.9](https://github.com/Ludovic-Lesur/una-at/releases/tag/sw5.9) | >= [sw2.2](https://github.com/Ludovic-Lesur/una-lib/releases/tag/sw2.2) | [sw7.0](https://github.com/Ludovic-Lesur/embedded-utils/releases/tag/sw7.0) to [sw7.13](https://github.com/Ludovic-Lesur/embedded-utils/releases/tag/sw7.13) |
 | [sw5.8](https://github.com/Ludovic-Lesur/una-at/releases/tag/sw5.8) | >= [sw2.2](https://github.com/Ludovic-Lesur/una-lib/releases/tag/sw2.2) | [sw7.0](https://github.com/Ludovic-Lesur/embedded-utils/releases/tag/sw7.0) to [sw7.13](https://github.com/Ludovic-Lesur/embedded-utils/releases/tag/sw7.13) |
 | [sw5.7](https://github.com/Ludovic-Lesur/una-at/releases/tag/sw5.7) | >= [sw2.2](https://github.com/Ludovic-Lesur/una-lib/releases/tag/sw2.2) | [sw7.0](https://github.com/Ludovic-Lesur/embedded-utils/releases/tag/sw7.0) to [sw7.13](https://github.com/Ludovic-Lesur/embedded-utils/releases/tag/sw7.13) |
