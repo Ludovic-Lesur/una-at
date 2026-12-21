@@ -625,17 +625,21 @@ void UNA_AT_reply_send(void) {
 #if ((defined UNA_AT_MODE_MASTER) && (defined UNA_AT_MODE_SLAVE))
 #error "una-at: Only one mode must be selected"
 #endif
+#ifdef UNA_AT_MODE_MASTER
 #ifdef EMBEDDED_UTILS_AT_MASTER_COMMAND_ENDING_LF_ENABLE
 #error "una-at: Protocol requires CR as single command ending"
 #endif
 #ifdef EMBEDDED_UTILS_AT_MASTER_REPLY_TRIGGER_LF_ENABLE
 #error "una-at: Protocol requires CR as single reply trigger"
 #endif
+#endif
+#ifdef UNA_AT_MODE_SLAVE
 #ifdef EMBEDDED_UTILS_AT_SLAVE_COMMAND_TRIGGER_LF_ENABLE
 #error "una-at: Protocol requires CR as single command trigger"
 #endif
 #ifdef EMBEDDED_UTILS_AT_SLAVE_REPLY_ENDING_LF_ENABLE
 #error "una-at: Protocol requires CR as single reply ending"
+#endif
 #endif
 
 #endif /* UNA_AT_DISABLE */
